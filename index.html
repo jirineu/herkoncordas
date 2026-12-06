@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
   <link rel="manifest" href="manifest.json" />
-<meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>HERKON 2026 — Mobile</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -16,6 +17,10 @@
   <!-- ===================================================================== -->
   <div id="auth-choice-screen" class="auth-screen">
     <div class="auth-box">
+      <div class="auth-top-bar">
+        <button type="button" class="btn-install-mini" data-install-app>📲 Instalar app</button>
+      </div>
+
       <div class="auth-header">
         <span class="brand-pill">HERKON 2026</span>
         <h1>Bem-vindo</h1>
@@ -40,7 +45,10 @@
   <!-- ===================================================================== -->
   <div id="login-screen" class="auth-screen hidden">
     <div class="auth-box">
-      <button type="button" class="back-link" data-back="choice">← Voltar</button>
+      <div class="auth-top-bar">
+        <button type="button" class="back-link" data-back="choice">← Voltar</button>
+        <button type="button" class="btn-install-mini" data-install-app>📲 Instalar app</button>
+      </div>
 
       <div class="auth-header">
         <span class="brand-pill">ENTRAR</span>
@@ -76,7 +84,10 @@
   <!-- ===================================================================== -->
   <div id="register-screen" class="auth-screen hidden">
     <div class="auth-box">
-      <button type="button" class="back-link" data-back="choice">← Voltar</button>
+      <div class="auth-top-bar">
+        <button type="button" class="back-link" data-back="choice">← Voltar</button>
+        <button type="button" class="btn-install-mini" data-install-app>📲 Instalar app</button>
+      </div>
 
       <div class="auth-header">
         <span class="brand-pill">NOVO LOGIN</span>
