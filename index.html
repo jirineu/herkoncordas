@@ -122,13 +122,11 @@
   <!-- APLICAÇÃO MOBILE PRINCIPAL                                            -->
   <!-- ===================================================================== -->
   <div id="app-shell" class="app-shell hidden">
-    <!-- BACKDROP MOBILE PARA O MENU LATERAL -->
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
 
-    <!-- MENU LATERAL (GAVETA NO MOBILE / FIXO EM TELAS GRANDES) -->
+    <!-- MENU LATERAL -->
     <aside id="sidebar" class="sidebar">
       <div>
-        <!-- BARRA SUPERIOR DO MENU LATERAL: USUÁRIOS + DOWNLOAD + FECHAR -->
         <div class="sidebar-top-bar">
           <div class="sidebar-brand">
             <span class="mini-tag">HERKON</span>
@@ -174,7 +172,6 @@
           </div>
         </div>
 
-        <!-- USUÁRIO LOGADO -->
         <div class="user-badge">
           <span class="dot"></span>
           <div class="user-badge-text">
@@ -183,7 +180,6 @@
           </div>
         </div>
 
-        <!-- NAVEGAÇÃO -->
         <nav class="nav-list">
           <button type="button" class="nav-btn active" data-view="dashboard">📊 Resumo</button>
           <button type="button" class="nav-btn" data-view="nova-venda">🛒 Nova Venda</button>
@@ -208,13 +204,22 @@
         </button>
         <div class="mobile-header-title">
           <h1 id="view-title">Resumo</h1>
-          <span id="gas-summary-pill" class="gas-pill">R$ 5,89/L • 6,0 km/L</span>
+          <span id="gas-summary-pill" class="gas-pill">R$ 0,00/L • 0,0 km/L</span>
         </div>
       </header>
 
       <main class="content-area">
         <!-- VIEW 1: RESUMO -->
         <section id="view-dashboard" class="view-panel">
+          <!-- MENUZINHO DE PERÍODO ACIMA DA TELA DE RESUMO (POP-UP ESTILIZADO) -->
+          <div class="summary-period-bar">
+            <span class="period-caption">Período:</span>
+            <button type="button" id="btn-period-popup" class="period-trigger-btn">
+              <span id="period-label">Mês</span>
+              <span class="chev">▾</span>
+            </button>
+          </div>
+
           <div class="stats-grid">
             <div class="stat-card">
               <span>Faturamento</span>
@@ -261,36 +266,54 @@
           </div>
         </section>
 
-        <!-- VIEW 2: NOVA VENDA -->
+        <!-- VIEW 2: NOVA VENDA (MÚLTIPLOS ITENS + DESCONTO TOTAL NO FIM) -->
         <section id="view-nova-venda" class="view-panel hidden">
           <div class="panel-card">
             <h2>Registrar Venda</h2>
             <form id="sale-form" class="form-stack">
-              <div class="form-group">
-                <label for="sale-date">Data</label>
-                <input type="date" id="sale-date" required />
-              </div>
-
-              <div class="form-group">
-                <label for="sale-client">Cliente</label>
-                <input type="text" id="sale-client" placeholder="Nome do cliente" required />
-              </div>
-
-              <div class="form-group">
-                <label for="sale-product">Produto</label>
-                <select id="sale-product" required></select>
-              </div>
-
-              <div id="sale-product-info" class="info-strip"></div>
-
               <div class="two-cols">
                 <div class="form-group">
-                  <label for="sale-qty">Quantidade</label>
-                  <input type="number" id="sale-qty" min="1" value="1" required />
+                  <label for="sale-date">Data</label>
+                  <input type="date" id="sale-date" required />
                 </div>
                 <div class="form-group">
-                  <label for="sale-price">Preço Unit. (R$)</label>
-                  <input type="number" id="sale-price" step="0.01" min="0" required />
+                  <label for="sale-client">Cliente</label>
+                  <input type="text" id="sale-client" placeholder="Nome do cliente" required />
+                </div>
+              </div>
+
+              <!-- BLOCO PARA ADICIONAR VÁRIOS PRODUTOS NA VENDA -->
+              <div class="cart-builder">
+                <div class="cart-builder-head">
+                  <span>Itens da Venda</span>
+                  <button type="button" id="btn-open-product-picker" class="btn btn-secondary btn-sm">
+                    + Escolher Produto
+                  </button>
+                </div>
+
+                <div id="sale-selected-product-banner" class="picker-selected-box">
+                  <span>Nenhum produto selecionado</span>
+                </div>
+
+                <div class="three-cols">
+                  <div class="form-group">
+                    <label for="draft-qty">Qtd</label>
+                    <input type="number" id="draft-qty" min="1" value="1" />
+                  </div>
+                  <div class="form-group">
+                    <label for="draft-price">Unit. (R$)</label>
+                    <input type="number" id="draft-price" step="0.01" min="0" value="0.00" />
+                  </div>
+                  <div class="form-group">
+                    <label>&nbsp;</label>
+                    <button type="button" id="btn-add-item-to-sale" class="btn btn-primary btn-sm btn-full">
+                      Adicionar
+                    </button>
+                  </div>
+                </div>
+
+                <div id="sale-items-list" class="sale-items-list">
+                  <p class="muted-txt">Adicione um ou mais produtos à venda.</p>
                 </div>
               </div>
 
@@ -300,14 +323,34 @@
                   <input type="number" id="sale-km" step="0.1" min="0" value="0" />
                 </div>
                 <div class="form-group">
-                  <label for="sale-gas">Gasolina Atual (R$/L)</label>
+                  <label for="sale-gas">Gasolina (R$/L)</label>
                   <input type="number" id="sale-gas" step="0.01" min="0" required />
                 </div>
               </div>
 
+              <!-- ÁREA AO FIM DA VENDA PARA DESCONTO TOTAL -->
+              <div class="discount-box">
+                <div class="discount-top">
+                  <label for="sale-discount-val">Desconto Total da Venda</label>
+                  <div class="discount-mode-switch">
+                    <button type="button" id="disc-mode-brl" class="mode-chip active" data-disc-mode="BRL">R$</button>
+                    <button type="button" id="disc-mode-pct" class="mode-chip" data-disc-mode="PCT">%</button>
+                  </div>
+                </div>
+                <input type="number" id="sale-discount-val" step="0.01" min="0" value="0" placeholder="0,00" />
+              </div>
+
               <div class="calc-box">
                 <div class="calc-row">
-                  <span>Total da Venda:</span>
+                  <span>Subtotal dos Itens:</span>
+                  <strong id="calc-subtotal">R$ 0,00</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Desconto Total:</span>
+                  <strong id="calc-desconto" class="c-amber">- R$ 0,00</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Total Final da Venda:</span>
                   <strong id="calc-total">R$ 0,00</strong>
                 </div>
                 <div class="calc-row">
@@ -315,7 +358,7 @@
                   <strong id="calc-custo-item">R$ 0,00</strong>
                 </div>
                 <div class="calc-row">
-                  <span>Custo Gasolina (<span id="calc-consumo-txt">6.0</span> km/L):</span>
+                  <span>Gasolina (<span id="calc-consumo-txt">0.0</span> km/L):</span>
                   <strong id="calc-gas">R$ 0,00</strong>
                 </div>
                 <div class="calc-row calc-total">
@@ -337,21 +380,10 @@
             <h2>Consultar Vendas</h2>
             <div class="filter-stack">
               <input type="search" id="sale-search" placeholder="Buscar cliente, produto ou usuário..." />
-              <select id="sale-month">
-                <option value="ALL">Todos os meses</option>
-                <option value="01">Janeiro</option>
-                <option value="02">Fevereiro</option>
-                <option value="03">Março</option>
-                <option value="04">Abril</option>
-                <option value="05">Maio</option>
-                <option value="06">Junho</option>
-                <option value="07">Julho</option>
-                <option value="08">Agosto</option>
-                <option value="09">Setembro</option>
-                <option value="10">Outubro</option>
-                <option value="11">Novembro</option>
-                <option value="12">Dezembro</option>
-              </select>
+              <button type="button" id="btn-month-picker" class="picker-trigger-btn">
+                <span id="sale-month-label">Todos os meses</span>
+                <span class="chev">▾</span>
+              </button>
             </div>
 
             <div id="sales-cards-list" class="mobile-cards-list"></div>
@@ -386,12 +418,10 @@
 
             <div class="filter-stack">
               <input type="search" id="stock-search" placeholder="Buscar produto ou ID..." />
-              <select id="stock-filter">
-                <option value="ALL">Todos</option>
-                <option value="OK">OK</option>
-                <option value="REPOR">Repor Estoque</option>
-                <option value="ZERADO">Zerado (0)</option>
-              </select>
+              <button type="button" id="btn-stock-filter-picker" class="picker-trigger-btn">
+                <span id="stock-filter-label">Todos</span>
+                <span class="chev">▾</span>
+              </button>
             </div>
 
             <div id="stock-cards-list" class="mobile-cards-list"></div>
@@ -405,12 +435,12 @@
             <form id="config-form" class="form-stack">
               <div class="form-group">
                 <label for="cfg-gas">Preço Atual da Gasolina (R$ / Litro)</label>
-                <input type="number" id="cfg-gas" step="0.01" min="0.1" required />
+                <input type="number" id="cfg-gas" step="0.01" min="0" required />
               </div>
 
               <div class="form-group">
                 <label for="cfg-consumo">Consumo do Veículo (km / Litro)</label>
-                <input type="number" id="cfg-consumo" step="0.1" min="0.5" required />
+                <input type="number" id="cfg-consumo" step="0.1" min="0" required />
                 <small class="help-text">Usado para calcular o custo de combustível nas vendas.</small>
               </div>
 
@@ -419,6 +449,20 @@
           </div>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- POP-UP MODELADO PARA LISTAS / OPÇÕES (SEM LISTA PADRÃO DO NAVEGADOR) -->
+  <div id="custom-list-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet custom-popup-sheet">
+      <div class="modal-top">
+        <h3 id="custom-list-title">Selecionar</h3>
+        <button type="button" id="close-custom-list" class="close-x">&times;</button>
+      </div>
+      <div id="custom-list-search-wrap" class="popup-search-wrap hidden">
+        <input type="search" id="custom-list-search" placeholder="Buscar..." />
+      </div>
+      <div id="custom-list-options" class="popup-option-list"></div>
     </div>
   </div>
 

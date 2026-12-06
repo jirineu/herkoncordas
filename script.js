@@ -27,6 +27,15 @@ let db = {
 let session = null; // { cadastro, token }
 let remoteSha = null;
 
+// Estado de filtros e rascunho de venda
+let summaryPeriod = "MONTH"; // DAY | WEEK | FORTNIGHT | MONTH | M3 | M6 | Y1 | ALL
+let saleMonthFilter = "ALL";
+let stockStatusFilter = "ALL";
+
+let pickedDraftProductId = null;
+let saleCartItems = []; // [{ productId, name, cost, qty, price }]
+let discountMode = "BRL"; // BRL | PCT
+
 // ============================================================================
 // HELPERS
 // ============================================================================
@@ -205,6 +214,76 @@ function logAction(action) {
 }
 
 // ============================================================================
+// POP-UP MODELADO DE LISTAS (SEM LISTA PADRÃO DO NAVEGADOR)
+// ============================================================================
+const customListModal = document.getElementById("custom-list-modal");
+const customListTitle = document.getElementById("custom-list-title");
+const customListSearchWrap = document.getElementById("custom-list-search-wrap");
+const customListSearch = document.getElementById("custom-list-search");
+const customListOptions = document.getElementById("custom-list-options");
+
+let currentPopupConfig = null;
+
+function openCustomListPopup({ title, searchable = false, items = [], selectedValue = null, onSelect }) {
+  currentPopupConfig = { items, selectedValue, onSelect };
+  customListTitle.textContent = title;
+  customListSearch.value = "";
+  customListSearchWrap.classList.toggle("hidden", !searchable);
+  renderCustomPopupOptions("");
+  customListModal.classList.remove("hidden");
+  if (searchable) setTimeout(() => customListSearch.focus(), 60);
+}
+
+function renderCustomPopupOptions(filterText) {
+  if (!currentPopupConfig) return;
+  const q = filterText.trim().toLowerCase();
+  const list = currentPopupConfig.items.filter(item => {
+    if (!q) return true;
+    const hay = `${item.label} ${item.sub || ""} ${item.badge || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!list.length) {
+    customListOptions.innerHTML = `<p class="muted-txt">Nenhuma opção encontrada.</p>`;
+    return;
+  }
+
+  customListOptions.innerHTML = list.map((item, idx) => {
+    const isSel = String(item.value) === String(currentPopupConfig.selectedValue);
+    return `
+      <button type="button" class="popup-option-btn ${isSel ? "selected" : ""}" data-opt-idx="${idx}">
+        <div>
+          <div class="popup-opt-main">${esc(item.label)}</div>
+          ${item.sub ? `<div class="popup-opt-sub">${esc(item.sub)}</div>` : ""}
+        </div>
+        ${item.badge ? `<span class="popup-opt-badge">${esc(item.badge)}</span>` : ""}
+      </button>
+    `;
+  }).join("");
+
+  customListOptions.querySelectorAll(".popup-option-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.optIdx);
+      const chosen = list[idx];
+      const cb = currentPopupConfig.onSelect;
+      closeCustomListPopup();
+      if (cb && chosen) cb(chosen);
+    });
+  });
+}
+
+function closeCustomListPopup() {
+  customListModal.classList.add("hidden");
+  currentPopupConfig = null;
+}
+
+customListSearch.addEventListener("input", () => renderCustomPopupOptions(customListSearch.value));
+document.getElementById("close-custom-list").addEventListener("click", closeCustomListPopup);
+customListModal.addEventListener("click", e => {
+  if (e.target === customListModal) closeCustomListPopup();
+});
+
+// ============================================================================
 // TELAS DE ACESSO: ESCOLHA -> TELA LOGAR | TELA CRIAR LOGIN
 // ============================================================================
 const screens = {
@@ -317,13 +396,14 @@ document.getElementById("btn-logout").addEventListener("click", () => {
   localStorage.removeItem(SESSION_KEY);
   session = null;
   remoteSha = null;
+  saleCartItems = [];
+  pickedDraftProductId = null;
   closeSidebarMobile();
   document.getElementById("login-password").value = "";
   showScreen("choice");
   toast("Logout realizado.");
 });
 
-// Login único automático até logout
 async function restoreSession() {
   const raw = localStorage.getItem(SESSION_KEY);
   if (!raw) return;
@@ -367,7 +447,6 @@ document.getElementById("open-sidebar-mobile").addEventListener("click", openSid
 document.getElementById("close-sidebar-mobile").addEventListener("click", closeSidebarMobile);
 backdrop.addEventListener("click", closeSidebarMobile);
 
-// Pop-up de usuários (apenas nomes)
 document.getElementById("btn-users-popup").addEventListener("click", e => {
   e.stopPropagation();
   downloadPopover.classList.add("hidden");
@@ -376,7 +455,6 @@ document.getElementById("btn-users-popup").addEventListener("click", e => {
 });
 document.getElementById("close-users-popup").addEventListener("click", () => usersPopover.classList.add("hidden"));
 
-// Pop-up de download no menu superior lateral
 document.getElementById("btn-download-popup").addEventListener("click", e => {
   e.stopPropagation();
   usersPopover.classList.add("hidden");
@@ -402,7 +480,6 @@ function renderUsersPopupList() {
   ul.innerHTML = db.users.map(u => `<li>${esc(u.cadastro)}</li>`).join("");
 }
 
-// Downloads
 document.getElementById("dl-json").addEventListener("click", () => {
   triggerFileDownload("dados_herkon.json", JSON.stringify(db, null, 2), "application/json");
   toast("JSON baixado!");
@@ -420,10 +497,13 @@ document.getElementById("dl-estoque-csv").addEventListener("click", () => {
 });
 
 document.getElementById("dl-vendas-csv").addEventListener("click", () => {
-  const header = "Data,Cliente,Produto,Qtd,Total_Venda,KM,Preco_Gasolina,Custo_Gasolina,Lucro_Liquido,Usuario\n";
-  const rows = db.sales.map(s =>
-    `${s.date},"${String(s.client).replace(/"/g, '""')}","${String(s.productName).replace(/"/g, '""')}",${s.qty},${s.totalSale},${s.km},${s.gasPrice},${s.gasCost},${s.netProfit},"${s.by || ""}"`
-  );
+  const header = "Data,Cliente,Itens,Subtotal,Desconto,Total_Venda,KM,Preco_Gasolina,Custo_Gasolina,Lucro_Liquido,Usuario\n";
+  const rows = db.sales.map(s => {
+    const resumoItens = Array.isArray(s.items)
+      ? s.items.map(i => `${i.qty}x ${i.name}`).join(" | ")
+      : `${s.qty || 0}x ${s.productName || ""}`;
+    return `${s.date},"${String(s.client || "").replace(/"/g, '""')}","${String(resumoItens).replace(/"/g, '""')}",${s.subtotal ?? s.totalSale ?? 0},${s.discountAmount ?? 0},${s.totalSale ?? 0},${s.km ?? 0},${s.gasPrice ?? 0},${s.gasCost ?? 0},${s.netProfit ?? 0},"${s.by || ""}"`;
+  });
   triggerFileDownload("vendas_herkon.csv", "\uFEFF" + header + rows.join("\n"), "text/csv;charset=utf-8;");
   toast("Vendas CSV baixado!");
   downloadPopover.classList.add("hidden");
@@ -466,7 +546,75 @@ document.getElementById("btn-sync").addEventListener("click", async () => {
 });
 
 // ============================================================================
-// VENDAS, GASOLINA, CONSUMO DO VEÍCULO E ABATIMENTO AUTOMÁTICO
+// FILTRO DE PERÍODO DO RESUMO (DIA, SEMANA, QUINZENA, MÊS, 3M, 6M, 1 ANO)
+// ============================================================================
+const PERIOD_OPTIONS = [
+  { value: "DAY", label: "Dia", sub: "Vendas de hoje" },
+  { value: "WEEK", label: "Semana", sub: "Últimos 7 dias" },
+  { value: "FORTNIGHT", label: "Quinzena", sub: "Últimos 15 dias" },
+  { value: "MONTH", label: "Mês", sub: "Mês atual" },
+  { value: "M3", label: "3 Meses", sub: "Últimos 3 meses" },
+  { value: "M6", label: "6 Meses", sub: "Últimos 6 meses" },
+  { value: "Y1", label: "1 Ano", sub: "Últimos 12 meses" },
+  { value: "ALL", label: "Todo período", sub: "Todas as vendas" }
+];
+
+function parseSaleDate(dateStr) {
+  if (!dateStr) return null;
+  const parts = String(dateStr).split("-");
+  if (parts.length !== 3) return null;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+function isSaleInSummaryPeriod(sale, period) {
+  if (period === "ALL") return true;
+  const dt = parseSaleDate(sale.date);
+  if (!dt) return false;
+
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const saleDay = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+
+  if (period === "DAY") {
+    return saleDay.getTime() === startToday.getTime();
+  }
+  if (period === "MONTH") {
+    return dt.getFullYear() === now.getFullYear() && dt.getMonth() === now.getMonth();
+  }
+
+  const diffDays = Math.floor((startToday.getTime() - saleDay.getTime()) / 86400000);
+  if (period === "WEEK") return diffDays >= 0 && diffDays < 7;
+  if (period === "FORTNIGHT") return diffDays >= 0 && diffDays < 15;
+
+  const cutoff = new Date(startToday);
+  if (period === "M3") cutoff.setMonth(cutoff.getMonth() - 3);
+  else if (period === "M6") cutoff.setMonth(cutoff.getMonth() - 6);
+  else if (period === "Y1") cutoff.setFullYear(cutoff.getFullYear() - 1);
+
+  return saleDay >= cutoff && saleDay <= startToday;
+}
+
+document.getElementById("btn-period-popup").addEventListener("click", () => {
+  openCustomListPopup({
+    title: "Período do Resumo",
+    searchable: false,
+    items: PERIOD_OPTIONS.map(o => ({
+      value: o.value,
+      label: o.label,
+      sub: o.sub
+    })),
+    selectedValue: summaryPeriod,
+    onSelect: chosen => {
+      summaryPeriod = chosen.value;
+      document.getElementById("period-label").textContent = chosen.label;
+      renderDashboard();
+    }
+  });
+});
+
+// ============================================================================
+// VENDAS: MÚLTIPLOS ITENS, DESCONTO TOTAL, GASOLINA & ABATIMENTO DE ESTOQUE
 // ============================================================================
 function syncFormDefaults() {
   document.getElementById("sale-date").value = new Date().toISOString().split("T")[0];
@@ -475,125 +623,249 @@ function syncFormDefaults() {
   document.getElementById("cfg-consumo").value = db.config.consumption ?? 0;
 }
 
-function fillSaleProducts() {
-  const sel = document.getElementById("sale-product");
-  const prev = sel.value;
+function setDraftProduct(prod) {
+  const banner = document.getElementById("sale-selected-product-banner");
+  if (!prod) {
+    pickedDraftProductId = null;
+    banner.innerHTML = `<span class="muted-txt">Nenhum produto selecionado</span>`;
+    document.getElementById("draft-price").value = "0.00";
+    return;
+  }
+  pickedDraftProductId = prod.id;
+  document.getElementById("draft-price").value = Number(prod.price || 0).toFixed(2);
+  banner.innerHTML = `
+    <strong>#${prod.id} • ${esc(prod.name)}</strong><br/>
+    <span class="muted-txt">Custo: ${brl(prod.cost)} • Estoque: <strong class="${prod.stock <= 0 ? "c-red" : "c-green"}">${prod.stock}</strong></span>
+  `;
+}
 
+document.getElementById("btn-open-product-picker").addEventListener("click", () => {
   if (!db.products.length) {
-    sel.innerHTML = `<option value="">Cadastre um produto no estoque</option>`;
-    onSaleProductChange();
+    return toast("Cadastre produtos no estoque primeiro.");
+  }
+  openCustomListPopup({
+    title: "Escolher Produto",
+    searchable: true,
+    items: db.products.map(p => ({
+      value: p.id,
+      label: `#${p.id} • ${p.name}`,
+      sub: `Custo ${brl(p.cost)} • Venda ${brl(p.price)}`,
+      badge: `Est: ${p.stock}`,
+      raw: p
+    })),
+    selectedValue: pickedDraftProductId,
+    onSelect: chosen => setDraftProduct(chosen.raw)
+  });
+});
+
+document.getElementById("btn-add-item-to-sale").addEventListener("click", () => {
+  const prod = db.products.find(p => String(p.id) === String(pickedDraftProductId));
+  if (!prod) return toast("Toque em 'Escolher Produto' primeiro.");
+
+  const qty = Number(document.getElementById("draft-qty").value) || 0;
+  const price = Number(document.getElementById("draft-price").value) || 0;
+  if (qty <= 0) return toast("Informe uma quantidade válida.");
+
+  const existing = saleCartItems.find(i => String(i.productId) === String(prod.id));
+  const futureQty = (existing ? existing.qty : 0) + qty;
+  if (prod.stock < futureQty && !confirm(`Estoque de "${prod.name}" é ${prod.stock} (total na venda: ${futureQty}). Adicionar mesmo assim?`)) {
     return;
   }
 
-  sel.innerHTML = db.products
-    .map(p => `<option value="${p.id}">#${p.id} - ${esc(p.name)} (${p.stock})</option>`)
-    .join("");
-  if (prev && db.products.some(p => String(p.id) === String(prev))) sel.value = prev;
-  onSaleProductChange();
-}
-
-function onSaleProductChange() {
-  const p = db.products.find(x => String(x.id) === String(document.getElementById("sale-product").value));
-  const info = document.getElementById("sale-product-info");
-  if (!p) {
-    info.textContent = "Nenhum produto selecionado.";
-    updateSaleCalc();
-    return;
+  if (existing) {
+    existing.qty += qty;
+    existing.price = price;
+  } else {
+    saleCartItems.push({
+      productId: prod.id,
+      name: prod.name,
+      cost: Number(prod.cost || 0),
+      qty,
+      price
+    });
   }
-  document.getElementById("sale-price").value = Number(p.price || 0).toFixed(2);
-  info.innerHTML = `Custo: <strong>${brl(p.cost)}</strong> • Venda: <strong>${brl(p.price)}</strong> • Estoque: <strong class="${p.stock <= 0 ? "c-red" : "c-green"}">${p.stock}</strong>`;
+
+  document.getElementById("draft-qty").value = "1";
+  renderSaleCartList();
   updateSaleCalc();
+});
+
+function renderSaleCartList() {
+  const container = document.getElementById("sale-items-list");
+  if (!saleCartItems.length) {
+    container.innerHTML = `<p class="muted-txt">Adicione um ou mais produtos à venda.</p>`;
+    return;
+  }
+
+  container.innerHTML = saleCartItems.map((item, idx) => {
+    const lineTotal = item.qty * item.price;
+    return `
+      <div class="sale-item-row">
+        <div class="sale-item-info">
+          <div class="sale-item-title">${item.qty}x ${esc(item.name)}</div>
+          <div class="sale-item-sub">${brl(item.price)} un. • Custo ${brl(item.cost)} un.</div>
+        </div>
+        <div class="sale-item-right">
+          <strong>${brl(lineTotal)}</strong>
+          <button type="button" class="icon-mini-del" onclick="removeSaleCartItem(${idx})" title="Remover">&times;</button>
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
-function updateSaleCalc() {
-  const p = db.products.find(x => String(x.id) === String(document.getElementById("sale-product").value));
-  const qty = Math.max(0, Number(document.getElementById("sale-qty").value) || 0);
-  const price = Math.max(0, Number(document.getElementById("sale-price").value) || 0);
+window.removeSaleCartItem = function (idx) {
+  saleCartItems.splice(idx, 1);
+  renderSaleCartList();
+  updateSaleCalc();
+};
+
+// Modo de desconto total (R$ ou %)
+document.querySelectorAll("[data-disc-mode]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    discountMode = btn.dataset.discMode;
+    document.querySelectorAll("[data-disc-mode]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    updateSaleCalc();
+  });
+});
+
+function computeSaleSummary() {
+  const subtotal = saleCartItems.reduce((acc, i) => acc + i.qty * i.price, 0);
+  const itemsCost = saleCartItems.reduce((acc, i) => acc + i.qty * i.cost, 0);
+
+  const rawDisc = Math.max(0, Number(document.getElementById("sale-discount-val").value) || 0);
+  let discountAmount = discountMode === "PCT" ? subtotal * (Math.min(100, rawDisc) / 100) : rawDisc;
+  if (discountAmount > subtotal) discountAmount = subtotal;
+
+  const totalSale = Math.max(0, subtotal - discountAmount);
   const km = Math.max(0, Number(document.getElementById("sale-km").value) || 0);
   const gas = Math.max(0, Number(document.getElementById("sale-gas").value) || 0);
   const cons = Math.max(0, Number(db.config.consumption) || 0);
 
-  const prodCostUnit = p ? Number(p.cost || 0) : 0;
-  const totalSale = qty * price;
-  const prodCost = qty * prodCostUnit;
   const gasCost = cons > 0 ? (km / cons) * gas : 0;
-  const netProfit = totalSale - prodCost - gasCost;
+  const netProfit = totalSale - itemsCost - gasCost;
 
-  document.getElementById("calc-consumo-txt").textContent = cons.toFixed(1);
-  document.getElementById("calc-total").textContent = brl(totalSale);
-  document.getElementById("calc-custo-item").textContent = brl(prodCost);
-  document.getElementById("calc-gas").textContent = brl(gasCost);
-  document.getElementById("calc-lucro").textContent = brl(netProfit);
+  return { subtotal, discountAmount, totalSale, itemsCost, km, gas, cons, gasCost, netProfit };
 }
 
-document.getElementById("sale-product").addEventListener("change", onSaleProductChange);
-["sale-qty", "sale-price", "sale-km", "sale-gas"].forEach(id =>
+function updateSaleCalc() {
+  const c = computeSaleSummary();
+  document.getElementById("calc-consumo-txt").textContent = c.cons.toFixed(1);
+  document.getElementById("calc-subtotal").textContent = brl(c.subtotal);
+  document.getElementById("calc-desconto").textContent = `- ${brl(c.discountAmount)}`;
+  document.getElementById("calc-total").textContent = brl(c.totalSale);
+  document.getElementById("calc-custo-item").textContent = brl(c.itemsCost);
+  document.getElementById("calc-gas").textContent = brl(c.gasCost);
+  document.getElementById("calc-lucro").textContent = brl(c.netProfit);
+}
+
+["sale-km", "sale-gas", "sale-discount-val"].forEach(id =>
   document.getElementById(id).addEventListener("input", updateSaleCalc)
 );
 
 document.getElementById("sale-form").addEventListener("submit", async e => {
   e.preventDefault();
-  const p = db.products.find(x => String(x.id) === String(document.getElementById("sale-product").value));
-  if (!p) return toast("Selecione um produto válido.");
+  if (!saleCartItems.length) {
+    return toast("Adicione pelo menos 1 produto à venda.");
+  }
 
   const date = document.getElementById("sale-date").value;
   const client = document.getElementById("sale-client").value.trim();
-  const qty = Number(document.getElementById("sale-qty").value);
-  const price = Number(document.getElementById("sale-price").value);
-  const km = Number(document.getElementById("sale-km").value) || 0;
-  const gasPrice = Number(document.getElementById("sale-gas").value) || 0;
-  const cons = Number(db.config.consumption) || 0;
+  const c = computeSaleSummary();
 
-  if (qty <= 0) return toast("Quantidade inválida.");
-  if (p.stock < qty && !confirm(`Estoque atual de "${p.name}" é ${p.stock}. Continuar?`)) return;
+  // Abate o estoque de todos os itens adicionados
+  for (const item of saleCartItems) {
+    const prod = db.products.find(p => String(p.id) === String(item.productId));
+    if (prod) {
+      prod.stock -= item.qty;
+      prod.by = session.cadastro;
+    }
+  }
 
-  const totalSale = qty * price;
-  const gasCost = cons > 0 ? (km / cons) * gasPrice : 0;
-  const netProfit = totalSale - qty * Number(p.cost || 0) - gasCost;
+  db.config.gasPrice = c.gas;
 
-  db.config.gasPrice = gasPrice;
-  p.stock -= qty;
-  p.by = session.cadastro;
+  const totalQty = saleCartItems.reduce((a, i) => a + i.qty, 0);
+  const resumoNome = saleCartItems.map(i => `${i.qty}x ${i.name}`).join(" + ");
 
   db.sales.unshift({
     id: Date.now(),
     date,
     client,
-    productId: p.id,
-    productName: p.name,
-    qty,
-    price,
-    totalSale,
-    km,
-    gasPrice,
-    gasCost,
-    netProfit,
+    items: structuredClone(saleCartItems),
+    productName: resumoNome,
+    qty: totalQty,
+    subtotal: c.subtotal,
+    discountMode,
+    discountAmount: c.discountAmount,
+    totalSale: c.totalSale,
+    km: c.km,
+    gasPrice: c.gas,
+    gasCost: c.gasCost,
+    netProfit: c.netProfit,
     by: session.cadastro
   });
 
-  logAction(`Venda: ${qty}x ${p.name} p/ ${client} (${brl(totalSale)})`);
-  renderAll();
-  await pushRemoteDb(`Venda ${qty}x ${p.name}`);
+  const descTxt = c.discountAmount > 0 ? ` (desc. ${brl(c.discountAmount)})` : "";
+  logAction(`Venda p/ ${client}: ${resumoNome}${descTxt} = ${brl(c.totalSale)}`);
 
+  saleCartItems = [];
   document.getElementById("sale-client").value = "";
-  document.getElementById("sale-qty").value = "1";
   document.getElementById("sale-km").value = "0";
-  updateSaleCalc();
+  document.getElementById("sale-discount-val").value = "0";
+  renderSaleCartList();
+  renderAll();
+  await pushRemoteDb(`Venda ${client}`);
   toast("Venda salva e estoque abatido!");
+});
+
+// ============================================================================
+// HISTÓRICO / CONSULTA DE VENDAS
+// ============================================================================
+const MONTH_OPTIONS = [
+  { value: "ALL", label: "Todos os meses" },
+  { value: "01", label: "Janeiro" },
+  { value: "02", label: "Fevereiro" },
+  { value: "03", label: "Março" },
+  { value: "04", label: "Abril" },
+  { value: "05", label: "Maio" },
+  { value: "06", label: "Junho" },
+  { value: "07", label: "Julho" },
+  { value: "08", label: "Agosto" },
+  { value: "09", label: "Setembro" },
+  { value: "10", label: "Outubro" },
+  { value: "11", label: "Novembro" },
+  { value: "12", label: "Dezembro" }
+];
+
+document.getElementById("btn-month-picker").addEventListener("click", () => {
+  openCustomListPopup({
+    title: "Filtrar por Mês",
+    searchable: false,
+    items: MONTH_OPTIONS.map(m => ({ value: m.value, label: m.label })),
+    selectedValue: saleMonthFilter,
+    onSelect: chosen => {
+      saleMonthFilter = chosen.value;
+      document.getElementById("sale-month-label").textContent = chosen.label;
+      renderSalesList();
+    }
+  });
 });
 
 function renderSalesList() {
   const list = document.getElementById("sales-cards-list");
   const q = document.getElementById("sale-search").value.trim().toLowerCase();
-  const m = document.getElementById("sale-month").value;
 
   const items = db.sales.filter(s => {
+    const itensStr = Array.isArray(s.items)
+      ? s.items.map(i => i.name).join(" ")
+      : (s.productName || "");
     const okQ =
       !q ||
       (s.client || "").toLowerCase().includes(q) ||
-      (s.productName || "").toLowerCase().includes(q) ||
+      itensStr.toLowerCase().includes(q) ||
       (s.by || "").toLowerCase().includes(q);
-    const okM = m === "ALL" || (s.date || "").split("-")[1] === m;
+    const okM = saleMonthFilter === "ALL" || (s.date || "").split("-")[1] === saleMonthFilter;
     return okQ && okM;
   });
 
@@ -604,15 +876,26 @@ function renderSalesList() {
 
   list.innerHTML = items.map(s => {
     const dt = s.date ? s.date.split("-").reverse().join("/") : "-";
+    const linhas = Array.isArray(s.items) && s.items.length
+      ? s.items.map(i => `${i.qty}x ${esc(i.name)} (${brl(i.qty * i.price)})`).join(" • ")
+      : `${s.qty || 0}x ${esc(s.productName || "")}`;
+    const discInfo = (Number(s.discountAmount) || 0) > 0
+      ? `<span>Desc.: <strong>-${brl(s.discountAmount)}</strong></span>`
+      : "";
+
     return `
       <div class="item-card">
         <div class="item-card-top">
-          <div class="item-card-title">${esc(s.client)} • ${s.qty}x ${esc(s.productName)}</div>
+          <div class="item-card-title">${esc(s.client)}</div>
           <strong class="c-green">${brl(s.totalSale)}</strong>
         </div>
         <div class="item-card-meta">
+          <span>${linhas}</span>
+        </div>
+        <div class="item-card-meta">
           <span>${dt}</span>
-          <span>${brl(s.gasCost)} (${s.km} km)</span>
+          ${discInfo}
+          <span>Gasolina: ${brl(s.gasCost)} (${s.km || 0} km)</span>
           <span>Lucro: <strong>${brl(s.netProfit)}</strong></span>
           <span>${esc(s.by || "")}</span>
         </div>
@@ -628,30 +911,60 @@ window.estornarVenda = async function (id) {
   const idx = db.sales.findIndex(s => s.id === id);
   if (idx === -1) return;
   const s = db.sales[idx];
-  if (!confirm(`Estornar venda de ${s.qty}x "${s.productName}"?`)) return;
+  if (!confirm(`Estornar venda de "${s.client}"?`)) return;
 
-  const prod = db.products.find(p => p.id === s.productId);
-  if (prod) {
-    prod.stock += s.qty;
-    prod.by = session.cadastro;
+  if (Array.isArray(s.items) && s.items.length) {
+    s.items.forEach(item => {
+      const prod = db.products.find(p => String(p.id) === String(item.productId));
+      if (prod) {
+        prod.stock += Number(item.qty || 0);
+        prod.by = session.cadastro;
+      }
+    });
+  } else if (s.productId) {
+    const prod = db.products.find(p => String(p.id) === String(s.productId));
+    if (prod) {
+      prod.stock += Number(s.qty || 0);
+      prod.by = session.cadastro;
+    }
   }
+
   db.sales.splice(idx, 1);
-  logAction(`Estorno: ${s.qty}x ${s.productName} (${s.client})`);
+  logAction(`Estorno de venda: ${s.client} (${brl(s.totalSale)})`);
   renderAll();
   await pushRemoteDb(`Estorno #${id}`);
-  toast("Venda estornada!");
+  toast("Venda estornada e estoque devolvido!");
 };
 
 document.getElementById("sale-search").addEventListener("input", renderSalesList);
-document.getElementById("sale-month").addEventListener("change", renderSalesList);
 
 // ============================================================================
-// GESTÃO COMPLETA DE ESTOQUE (CRIAÇÃO, EDIÇÃO, EXCLUSÃO E ANÁLISE)
+// GESTÃO COMPLETA DE ESTOQUE
 // ============================================================================
+const STOCK_FILTER_OPTIONS = [
+  { value: "ALL", label: "Todos" },
+  { value: "OK", label: "OK" },
+  { value: "REPOR", label: "Repor Estoque" },
+  { value: "ZERADO", label: "Zerado (0)" }
+];
+
+document.getElementById("btn-stock-filter-picker").addEventListener("click", () => {
+  openCustomListPopup({
+    title: "Filtrar Estoque",
+    searchable: false,
+    items: STOCK_FILTER_OPTIONS.map(o => ({ value: o.value, label: o.label })),
+    selectedValue: stockStatusFilter,
+    onSelect: chosen => {
+      stockStatusFilter = chosen.value;
+      document.getElementById("stock-filter-label").textContent = chosen.label;
+      renderStockList();
+    }
+  });
+});
+
 function renderStockList() {
   const list = document.getElementById("stock-cards-list");
   const q = document.getElementById("stock-search").value.trim().toLowerCase();
-  const f = document.getElementById("stock-filter").value;
 
   let costSum = 0;
   let saleSum = 0;
@@ -676,9 +989,9 @@ function renderStockList() {
   const filtered = db.products.filter(p => {
     const okQ = !q || (p.name || "").toLowerCase().includes(q) || String(p.id).includes(q);
     if (!okQ) return false;
-    if (f === "ZERADO") return p.stock <= 0;
-    if (f === "REPOR") return p.stock < p.minStock;
-    if (f === "OK") return p.stock >= p.minStock;
+    if (stockStatusFilter === "ZERADO") return p.stock <= 0;
+    if (stockStatusFilter === "REPOR") return p.stock < p.minStock;
+    if (stockStatusFilter === "OK") return p.stock >= p.minStock;
     return true;
   });
 
@@ -714,7 +1027,6 @@ function renderStockList() {
 }
 
 document.getElementById("stock-search").addEventListener("input", renderStockList);
-document.getElementById("stock-filter").addEventListener("change", renderStockList);
 
 const prodModal = document.getElementById("prod-modal");
 
@@ -809,69 +1121,15 @@ document.getElementById("config-form").addEventListener("submit", async e => {
 });
 
 // ============================================================================
-// INSTALAÇÃO NA TELA INICIAL DO SMARTPHONE (BOTÃO NA TELA DE LOGIN)
-// ============================================================================
-let deferredInstallPrompt = null;
-
-function isStandaloneMode() {
-  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-}
-
-function updateInstallButtonsVisibility() {
-  const installed = isStandaloneMode();
-  document.querySelectorAll("[data-install-app]").forEach(btn => {
-    btn.classList.toggle("hidden", installed);
-  });
-}
-
-window.addEventListener("beforeinstallprompt", e => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  updateInstallButtonsVisibility();
-});
-
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  updateInstallButtonsVisibility();
-  toast("Aplicativo instalado na tela inicial!");
-});
-
-document.querySelectorAll("[data-install-app]").forEach(btn => {
-  btn.addEventListener("click", async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const { outcome } = await deferredInstallPrompt.userChoice;
-      if (outcome === "accepted") {
-        toast("Instalando aplicativo...");
-      }
-      deferredInstallPrompt = null;
-      return;
-    }
-
-    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    if (isIos) {
-      toast("No Safari, toque em Compartilhar e depois em 'Adicionar à Tela de Início'.");
-    } else {
-      toast("Use o menu do navegador (⋮) e toque em 'Adicionar à tela inicial'.");
-    }
-  });
-});
-
-updateInstallButtonsVisibility();
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(err => console.error("SW:", err));
-  });
-}
-// ============================================================================
 // RESUMO / DASHBOARD
 // ============================================================================
 function renderDashboard() {
-  const rev = db.sales.reduce((a, s) => a + (Number(s.totalSale) || 0), 0);
-  const qtdSold = db.sales.reduce((a, s) => a + (Number(s.qty) || 0), 0);
-  const gasTot = db.sales.reduce((a, s) => a + (Number(s.gasCost) || 0), 0);
-  const profitTot = db.sales.reduce((a, s) => a + (Number(s.netProfit) || 0), 0);
+  const periodSales = db.sales.filter(s => isSaleInSummaryPeriod(s, summaryPeriod));
+
+  const rev = periodSales.reduce((a, s) => a + (Number(s.totalSale) || 0), 0);
+  const qtdSold = periodSales.reduce((a, s) => a + (Number(s.qty) || 0), 0);
+  const gasTot = periodSales.reduce((a, s) => a + (Number(s.gasCost) || 0), 0);
+  const profitTot = periodSales.reduce((a, s) => a + (Number(s.netProfit) || 0), 0);
 
   const estVal = db.products.reduce((a, p) => a + Math.max(0, Number(p.stock) || 0) * (Number(p.price) || 0), 0);
   const estQtd = db.products.reduce((a, p) => a + Math.max(0, Number(p.stock) || 0), 0);
@@ -913,15 +1171,62 @@ function renderDashboard() {
 
 function renderAll() {
   renderDashboard();
-  fillSaleProducts();
+  renderSaleCartList();
+  updateSaleCalc();
   renderSalesList();
   renderStockList();
   renderUsersPopupList();
 }
 
 // ============================================================================
-// SERVICE WORKER (ATALHO NA TELA INICIAL DO SMARTPHONE / PWA)
+// INSTALAÇÃO NA TELA INICIAL DO SMARTPHONE (BOTÃO NA TELA DE LOGIN)
 // ============================================================================
+let deferredInstallPrompt = null;
+
+function isStandaloneMode() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function updateInstallButtonsVisibility() {
+  const installed = isStandaloneMode();
+  document.querySelectorAll("[data-install-app]").forEach(btn => {
+    btn.classList.toggle("hidden", installed);
+  });
+}
+
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallButtonsVisibility();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  updateInstallButtonsVisibility();
+  toast("Aplicativo instalado na tela inicial!");
+});
+
+document.querySelectorAll("[data-install-app]").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === "accepted") toast("Instalando aplicativo...");
+      deferredInstallPrompt = null;
+      return;
+    }
+
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIos) {
+      toast("No Safari, toque em Compartilhar e em 'Adicionar à Tela de Início'.");
+    } else {
+      toast("Use o menu do navegador (⋮) e toque em 'Adicionar à tela inicial'.");
+    }
+  });
+});
+
+updateInstallButtonsVisibility();
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(err => console.error("SW:", err));
