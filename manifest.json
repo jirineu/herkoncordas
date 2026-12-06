@@ -1,0 +1,9 @@
+{
+  "name": "HERKON 2026",
+  "short_name": "HERKON",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#0f172a",
+  "orientation": "portrait"
+}
