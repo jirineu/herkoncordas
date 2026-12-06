@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>HERKON 2026 — Mobile</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ===================================================================== -->
+  <!-- TELA INICIAL LIMPA: ESCOLHER ENTRE LOGAR OU CRIAR UM LOGIN            -->
+  <!-- ===================================================================== -->
+  <div id="auth-choice-screen" class="auth-screen">
+    <div class="auth-box">
+      <div class="auth-header">
+        <span class="brand-pill">HERKON 2026</span>
+        <h1>Bem-vindo</h1>
+        <p>Repositório: <strong>jirineu/dados-herkon</strong></p>
+      </div>
+
+      <p class="auth-question">O que você deseja fazer?</p>
+
+      <div class="choice-stack">
+        <button type="button" id="go-to-login" class="btn btn-primary btn-lg">
+          🔐 Logar
+        </button>
+        <button type="button" id="go-to-create" class="btn btn-secondary btn-lg">
+          ✨ Criar um login
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TELA 1: LOGAR (PEDE CADASTRO, SENHA E TOKEN)                          -->
+  <!-- ===================================================================== -->
+  <div id="login-screen" class="auth-screen hidden">
+    <div class="auth-box">
+      <button type="button" class="back-link" data-back="choice">← Voltar</button>
+
+      <div class="auth-header">
+        <span class="brand-pill">ENTRAR</span>
+        <h1>Logar no Sistema</h1>
+        <p>Informe seu cadastro, senha e token de acesso</p>
+      </div>
+
+      <form id="login-form" class="form-stack">
+        <div class="form-group">
+          <label for="login-cadastro">Cadastro (E-mail ou Usuário)</label>
+          <input type="text" id="login-cadastro" placeholder="ex: matheus@gmail.com" autocomplete="username" required />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Senha</label>
+          <input type="password" id="login-password" placeholder="Sua senha" autocomplete="current-password" required />
+        </div>
+
+        <div class="form-group">
+          <label for="login-token">Token (GitHub Access Token)</label>
+          <input type="password" id="login-token" placeholder="Cole seu token aqui" autocomplete="off" required />
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg">Entrar</button>
+      </form>
+
+      <div id="login-feedback" class="feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- TELA 2: CRIAR UM LOGIN (PEDE CADASTRO, SENHA E TOKEN)                 -->
+  <!-- ===================================================================== -->
+  <div id="register-screen" class="auth-screen hidden">
+    <div class="auth-box">
+      <button type="button" class="back-link" data-back="choice">← Voltar</button>
+
+      <div class="auth-header">
+        <span class="brand-pill">NOVO LOGIN</span>
+        <h1>Criar um Login</h1>
+        <p>Cadastre seu acesso e conecte ao repositório</p>
+      </div>
+
+      <form id="register-form" class="form-stack">
+        <div class="form-group">
+          <label for="reg-cadastro">Cadastro (E-mail ou Nome de Cadastro)</label>
+          <input type="text" id="reg-cadastro" placeholder="ex: matheus@gmail.com" autocomplete="username" required />
+        </div>
+
+        <div class="form-group">
+          <label for="reg-password">Senha</label>
+          <input type="password" id="reg-password" placeholder="Crie uma senha" autocomplete="new-password" required />
+        </div>
+
+        <div class="form-group">
+          <label for="reg-token">Token (GitHub Access Token)</label>
+          <input type="password" id="reg-token" placeholder="Cole seu token aqui" autocomplete="off" required />
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg">Criar Login e Acessar</button>
+      </form>
+
+      <div id="register-feedback" class="feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APLICAÇÃO MOBILE PRINCIPAL                                            -->
+  <!-- ===================================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <!-- BACKDROP MOBILE PARA O MENU LATERAL -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- MENU LATERAL (GAVETA NO MOBILE / FIXO EM TELAS GRANDES) -->
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <!-- BARRA SUPERIOR DO MENU LATERAL: USUÁRIOS + DOWNLOAD + FECHAR -->
+        <div class="sidebar-top-bar">
+          <div class="sidebar-brand">
+            <span class="mini-tag">HERKON</span>
+            <strong>2026</strong>
+          </div>
+
+          <div class="sidebar-top-actions">
+            <!-- POP-UP DE USUÁRIOS (APENAS NOMES) -->
+            <div class="popover-anchor">
+              <button type="button" id="btn-users-popup" class="top-icon-btn" title="Usuários">
+                👥
+              </button>
+              <div id="users-popover" class="popover-card hidden">
+                <div class="popover-head">
+                  <span>Usuários</span>
+                  <button type="button" id="close-users-popup" class="close-x">&times;</button>
+                </div>
+                <ul id="users-name-list" class="popover-names"></ul>
+              </div>
+            </div>
+
+            <!-- BOTÃO DE DOWNLOAD NO MENU SUPERIOR LATERAL -->
+            <div class="popover-anchor">
+              <button type="button" id="btn-download-popup" class="top-icon-btn" title="Download dos dados">
+                ⬇️
+              </button>
+              <div id="download-popover" class="popover-card hidden">
+                <div class="popover-head">
+                  <span>Download</span>
+                  <button type="button" id="close-download-popup" class="close-x">&times;</button>
+                </div>
+                <div class="download-actions">
+                  <button type="button" id="dl-json" class="btn btn-secondary btn-sm btn-full">Baixar Backup (.JSON)</button>
+                  <button type="button" id="dl-estoque-csv" class="btn btn-secondary btn-sm btn-full">Baixar Estoque (.CSV)</button>
+                  <button type="button" id="dl-vendas-csv" class="btn btn-secondary btn-sm btn-full">Baixar Vendas (.CSV)</button>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" id="close-sidebar-mobile" class="top-icon-btn mobile-only" title="Fechar menu">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <!-- USUÁRIO LOGADO -->
+        <div class="user-badge">
+          <span class="dot"></span>
+          <div class="user-badge-text">
+            <strong id="session-user-label">Usuário</strong>
+            <small>Logado até logout</small>
+          </div>
+        </div>
+
+        <!-- NAVEGAÇÃO -->
+        <nav class="nav-list">
+          <button type="button" class="nav-btn active" data-view="dashboard">📊 Resumo</button>
+          <button type="button" class="nav-btn" data-view="nova-venda">🛒 Nova Venda</button>
+          <button type="button" class="nav-btn" data-view="historico-vendas">📜 Histórico de Vendas</button>
+          <button type="button" class="nav-btn" data-view="estoque">📦 Gestão de Estoque</button>
+          <button type="button" class="nav-btn" data-view="configuracoes">⛽ Gasolina & Consumo</button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div id="sync-indicator" class="sync-pill">Sincronizado</div>
+        <button type="button" id="btn-sync" class="btn btn-secondary btn-full">🔄 Sincronizar</button>
+        <button type="button" id="btn-logout" class="btn btn-danger-soft btn-full">🚪 Logout</button>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="main-wrap">
+      <header class="mobile-header">
+        <button type="button" id="open-sidebar-mobile" class="menu-burger" aria-label="Abrir menu">
+          ☰
+        </button>
+        <div class="mobile-header-title">
+          <h1 id="view-title">Resumo</h1>
+          <span id="gas-summary-pill" class="gas-pill">R$ 5,89/L • 6,0 km/L</span>
+        </div>
+      </header>
+
+      <main class="content-area">
+        <!-- VIEW 1: RESUMO -->
+        <section id="view-dashboard" class="view-panel">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span>Faturamento</span>
+              <strong id="stat-faturamento">R$ 0,00</strong>
+              <small id="stat-qtd-vendida">0 itens</small>
+            </div>
+            <div class="stat-card">
+              <span>Lucro Líquido</span>
+              <strong id="stat-lucro" class="c-green">R$ 0,00</strong>
+              <small id="stat-gas-total">Gasolina: R$ 0,00</small>
+            </div>
+            <div class="stat-card">
+              <span>Estoque (Venda)</span>
+              <strong id="stat-estoque-val">R$ 0,00</strong>
+              <small id="stat-estoque-qtd">0 un.</small>
+            </div>
+            <div class="stat-card">
+              <span>Reposição</span>
+              <strong id="stat-repor" class="c-amber">0</strong>
+              <small>Abaixo do mínimo</small>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>⚠️ Repor Estoque</h2>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Produto</th>
+                    <th>Atual</th>
+                    <th>Mín</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-repor-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <h2>🕒 Atividades Recentes</h2>
+            <ul id="dash-logs" class="log-list"></ul>
+          </div>
+        </section>
+
+        <!-- VIEW 2: NOVA VENDA -->
+        <section id="view-nova-venda" class="view-panel hidden">
+          <div class="panel-card">
+            <h2>Registrar Venda</h2>
+            <form id="sale-form" class="form-stack">
+              <div class="form-group">
+                <label for="sale-date">Data</label>
+                <input type="date" id="sale-date" required />
+              </div>
+
+              <div class="form-group">
+                <label for="sale-client">Cliente</label>
+                <input type="text" id="sale-client" placeholder="Nome do cliente" required />
+              </div>
+
+              <div class="form-group">
+                <label for="sale-product">Produto</label>
+                <select id="sale-product" required></select>
+              </div>
+
+              <div id="sale-product-info" class="info-strip"></div>
+
+              <div class="two-cols">
+                <div class="form-group">
+                  <label for="sale-qty">Quantidade</label>
+                  <input type="number" id="sale-qty" min="1" value="1" required />
+                </div>
+                <div class="form-group">
+                  <label for="sale-price">Preço Unit. (R$)</label>
+                  <input type="number" id="sale-price" step="0.01" min="0" required />
+                </div>
+              </div>
+
+              <div class="two-cols">
+                <div class="form-group">
+                  <label for="sale-km">Distância (km)</label>
+                  <input type="number" id="sale-km" step="0.1" min="0" value="0" />
+                </div>
+                <div class="form-group">
+                  <label for="sale-gas">Gasolina Atual (R$/L)</label>
+                  <input type="number" id="sale-gas" step="0.01" min="0" required />
+                </div>
+              </div>
+
+              <div class="calc-box">
+                <div class="calc-row">
+                  <span>Total da Venda:</span>
+                  <strong id="calc-total">R$ 0,00</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Custo dos Itens:</span>
+                  <strong id="calc-custo-item">R$ 0,00</strong>
+                </div>
+                <div class="calc-row">
+                  <span>Custo Gasolina (<span id="calc-consumo-txt">6.0</span> km/L):</span>
+                  <strong id="calc-gas">R$ 0,00</strong>
+                </div>
+                <div class="calc-row calc-total">
+                  <span>Lucro Líquido:</span>
+                  <strong id="calc-lucro" class="c-green">R$ 0,00</strong>
+                </div>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg">
+                ✅ Salvar Venda & Abater Estoque
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 3: HISTÓRICO / CONSULTA DE VENDAS -->
+        <section id="view-historico-vendas" class="view-panel hidden">
+          <div class="panel-card">
+            <h2>Consultar Vendas</h2>
+            <div class="filter-stack">
+              <input type="search" id="sale-search" placeholder="Buscar cliente, produto ou usuário..." />
+              <select id="sale-month">
+                <option value="ALL">Todos os meses</option>
+                <option value="01">Janeiro</option>
+                <option value="02">Fevereiro</option>
+                <option value="03">Março</option>
+                <option value="04">Abril</option>
+                <option value="05">Maio</option>
+                <option value="06">Junho</option>
+                <option value="07">Julho</option>
+                <option value="08">Agosto</option>
+                <option value="09">Setembro</option>
+                <option value="10">Outubro</option>
+                <option value="11">Novembro</option>
+                <option value="12">Dezembro</option>
+              </select>
+            </div>
+
+            <div id="sales-cards-list" class="mobile-cards-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: GESTÃO DE ESTOQUE -->
+        <section id="view-estoque" class="view-panel hidden">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <span>Custo Estoque</span>
+              <strong id="est-custo-total">R$ 0,00</strong>
+              <small id="est-skus-count">0 produtos</small>
+            </div>
+            <div class="stat-card">
+              <span>Venda Estoque</span>
+              <strong id="est-venda-total" class="c-green">R$ 0,00</strong>
+              <small id="est-margem-total">Lucro pot.: R$ 0,00</small>
+            </div>
+            <div class="stat-card">
+              <span>Zerados</span>
+              <strong id="est-zerados-qtd" class="c-red">0</strong>
+              <small id="est-repor-qtd">0 p/ repor</small>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="section-top-row">
+              <h2>Estoque</h2>
+              <button type="button" id="btn-add-prod" class="btn btn-primary btn-sm">+ Novo</button>
+            </div>
+
+            <div class="filter-stack">
+              <input type="search" id="stock-search" placeholder="Buscar produto ou ID..." />
+              <select id="stock-filter">
+                <option value="ALL">Todos</option>
+                <option value="OK">OK</option>
+                <option value="REPOR">Repor Estoque</option>
+                <option value="ZERADO">Zerado (0)</option>
+              </select>
+            </div>
+
+            <div id="stock-cards-list" class="mobile-cards-list"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: CONFIGURAÇÃO DE GASOLINA & CONSUMO DO VEÍCULO -->
+        <section id="view-configuracoes" class="view-panel hidden">
+          <div class="panel-card">
+            <h2>⛽ Gasolina & Consumo do Veículo</h2>
+            <form id="config-form" class="form-stack">
+              <div class="form-group">
+                <label for="cfg-gas">Preço Atual da Gasolina (R$ / Litro)</label>
+                <input type="number" id="cfg-gas" step="0.01" min="0.1" required />
+              </div>
+
+              <div class="form-group">
+                <label for="cfg-consumo">Consumo do Veículo (km / Litro)</label>
+                <input type="number" id="cfg-consumo" step="0.1" min="0.5" required />
+                <small class="help-text">Usado para calcular o custo de combustível nas vendas.</small>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-lg">Salvar Configuração</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL PRODUTO (CRIAR / EDITAR) -->
+  <div id="prod-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-top">
+        <h3 id="prod-modal-title">Produto</h3>
+        <button type="button" id="close-prod-modal" class="close-x">&times;</button>
+      </div>
+      <form id="prod-form" class="form-stack">
+        <input type="hidden" id="prod-id" />
+        <div class="form-group">
+          <label for="prod-name">Nome do Produto</label>
+          <input type="text" id="prod-name" required />
+        </div>
+        <div class="two-cols">
+          <div class="form-group">
+            <label for="prod-cost">Preço de Custo (R$)</label>
+            <input type="number" id="prod-cost" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="prod-price">Preço de Venda (R$)</label>
+            <input type="number" id="prod-price" step="0.01" min="0" required />
+          </div>
+        </div>
+        <div class="two-cols">
+          <div class="form-group">
+            <label for="prod-stock">Estoque Atual</label>
+            <input type="number" id="prod-stock" step="1" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="prod-min">Estoque Mínimo</label>
+            <input type="number" id="prod-min" step="1" min="0" value="1" required />
+          </div>
+        </div>
+        <div class="two-cols">
+          <button type="button" id="cancel-prod-modal" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast-box"></div>
+  <script src="script.js"></script>
+</body>
+</html>
