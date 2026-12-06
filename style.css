@@ -778,3 +778,36 @@ th {
     max-width: 360px;
   }
 }
+.auth-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.auth-top-bar .back-link {
+  margin-bottom: 0;
+}
+
+.auth-top-bar .btn-install-mini {
+  margin-left: auto;
+}
+
+.btn-install-mini {
+  background: var(--bg-card-2);
+  color: #93c5fd;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-install-mini:active {
+  background: rgba(59, 130, 246, 0.2);
+}
