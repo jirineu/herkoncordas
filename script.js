@@ -809,6 +809,62 @@ document.getElementById("config-form").addEventListener("submit", async e => {
 });
 
 // ============================================================================
+// INSTALAÇÃO NA TELA INICIAL DO SMARTPHONE (BOTÃO NA TELA DE LOGIN)
+// ============================================================================
+let deferredInstallPrompt = null;
+
+function isStandaloneMode() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+function updateInstallButtonsVisibility() {
+  const installed = isStandaloneMode();
+  document.querySelectorAll("[data-install-app]").forEach(btn => {
+    btn.classList.toggle("hidden", installed);
+  });
+}
+
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallButtonsVisibility();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  updateInstallButtonsVisibility();
+  toast("Aplicativo instalado na tela inicial!");
+});
+
+document.querySelectorAll("[data-install-app]").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === "accepted") {
+        toast("Instalando aplicativo...");
+      }
+      deferredInstallPrompt = null;
+      return;
+    }
+
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIos) {
+      toast("No Safari, toque em Compartilhar e depois em 'Adicionar à Tela de Início'.");
+    } else {
+      toast("Use o menu do navegador (⋮) e toque em 'Adicionar à tela inicial'.");
+    }
+  });
+});
+
+updateInstallButtonsVisibility();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(err => console.error("SW:", err));
+  });
+}
+// ============================================================================
 // RESUMO / DASHBOARD
 // ============================================================================
 function renderDashboard() {
